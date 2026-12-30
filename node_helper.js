@@ -230,8 +230,7 @@ module.exports = NodeHelper.create({
     this.lastDoneAt = 0;
     this.lastPausedAt = 0;
 
-    // Per-stream sequence guards
-    this.lastSeqStatus = -1;
+    // Command acknowledgement sequence guard
     this.lastSeqCmd = -1;
 
     this.lastAlertAt = { start: 0, done: 0, pause: 0, error: 0, connected: 0, idle: 0, cancel: 0 };
@@ -247,9 +246,6 @@ module.exports = NodeHelper.create({
     this._lastReconnectAt = 0;
     this._lastSubscribeAt = 0;
     this._lastFullStatusReqAt = 0;
-
-    // After long idle, allow printer sequence_id to wrap/restart without dropping messages
-    this._seqResetAfterMs = Math.max(5 * 60 * 1000, Number(this.config.seqResetAfterMs) || 60 * 60 * 1000);
 
     console.log("[MMM-BambuLabNotify] node_helper started");
   },
@@ -281,7 +277,6 @@ module.exports = NodeHelper.create({
       idleTimeoutMs: 120000,         // 2 min
       doneQuietWindowMs: 120000,     // suppress stale done/error if not recently active
       assumeIdleAfterMs: 8000,       // fallback after subscribe -> Idle
-      seqResetAfterMs: 60 * 60 * 1000, // reset seq tracking if no msgs for this long
       idleAfterCancelMs: 60000,      // when to auto-reset to idle after cancel
       cancelGuardMs: 60000,          // suppress FAILED/error noise right after cancel
       text: BN_DEFAULT_TEXT
@@ -314,7 +309,6 @@ module.exports = NodeHelper.create({
     this.client.on("connect", (connack) => {
       this.connected = true;
       this.lastState = "connecting";
-      this.lastSeqStatus = -1;
       this.lastSeqCmd = -1;
       this._lastPingReqAt = 0;
       this._lastPingRespAt = 0;
@@ -394,8 +388,6 @@ module.exports = NodeHelper.create({
 
       const txt = buf.toString();
       const nowTs = Date.now();
-      const prevMsgAt = this.lastMsgAt || 0;
-
       this.lastMsgAt = nowTs;
 
       if (this.config.logRaw) console.log("[MMM-BambuLabNotify] RX:", topic, txt);
@@ -406,8 +398,7 @@ module.exports = NodeHelper.create({
       const print = msg.print || {};
       const command = lower(print.command || msg.command || "");
 
-      // ----- Per-stream sequence guards -----
-      if (this.lastSeqStatus === undefined) this.lastSeqStatus = -1;
+      // Status updates can reuse a sequence ID; only guard command acknowledgements.
       if (this.lastSeqCmd === undefined) this.lastSeqCmd = -1;
 
       const rawSeq = pick(print.sequence_id, msg.sequence_id, msg.sequenceId, print.seq, msg.seq);
@@ -416,26 +407,14 @@ module.exports = NodeHelper.create({
       const isStatusTick = lower(print.command) === "push_status" || print.msg === 1 || msg.msg === 1;
       const isCommandAck = !isStatusTick && (command === "pause" || command === "resume" || command === "stop");
 
-      const longIdle = (nowTs - (prevMsgAt || 0)) > (this._seqResetAfterMs || 60 * 60 * 1000);
-
-      if (Number.isFinite(seq)) {
-        if (isStatusTick) {
-          if (!seqIsNewer(seq, this.lastSeqStatus)) {
-            if (this.config.logOnChange) {
-              console.log("[MMM-BambuLabNotify] Dropping out-of-order status seq (wrap-aware):", seq, "<=~", this.lastSeqStatus);
-            }
-            return;
+      if (isCommandAck && Number.isFinite(seq)) {
+        if (!seqIsNewer(seq, this.lastSeqCmd)) {
+          if (this.config.logOnChange) {
+            console.log("[MMM-BambuLabNotify] Dropping out-of-order cmd seq (wrap-aware):", seq, "<=~", this.lastSeqCmd);
           }
-          this.lastSeqStatus = seq;
-        } else if (isCommandAck) {
-          if (!seqIsNewer(seq, this.lastSeqCmd)) {
-            if (this.config.logOnChange) {
-              console.log("[MMM-BambuLabNotify] Dropping out-of-order cmd seq (wrap-aware):", seq, "<=~", this.lastSeqCmd);
-            }
-            return;
-          }
-          this.lastSeqCmd = seq;
+          return;
         }
+        this.lastSeqCmd = seq;
       }
 
       const isProjectFile = command === "project_file";
@@ -609,7 +588,6 @@ module.exports = NodeHelper.create({
         this._postCancelTimer = setTimeout(() => {
           if (myEpoch === this._cancelEpoch) {
             this._setIdleAndBroadcast(true);
-            this.lastSeqStatus = -1;
             this._cancelGuardUntil = 0;
           }
         }, Math.max(30_000, Number(this.config.idleAfterCancelMs) || 120_000));
@@ -674,7 +652,7 @@ module.exports = NodeHelper.create({
             this._text("toast.pauseTitle", { printer: Pname, file: this.lastFile || "" }),
             this.lastFile ? this._text("toast.pauseMessage", { printer: Pname, file: this.lastFile }) : this._text("toast.pauseFallbackMessage", { printer: Pname }),
             this.config.toastDurationMs,
-            "info"
+            "pause"
           );
           this.lastPausedAt = nowTs;  
         } else {
@@ -706,7 +684,6 @@ module.exports = NodeHelper.create({
       // Immediate idle reflect
       if (stateChanged && state === "idle") {
         this._setIdleAndBroadcast(true);
-        this.lastSeqStatus = -1; // allow fresh status ticks after idle
         this._cancelEpoch += 1;
         this._cancelGuardUntil = 0;
         return;
@@ -762,14 +739,12 @@ module.exports = NodeHelper.create({
 
     if (this.lastState && this.lastState !== "idle" && this.lastMsgAt > 0 && now - this.lastMsgAt > idleTimeout) {
       this._setIdleAndBroadcast(true);
-      this.lastSeqStatus = -1;
       this._cancelEpoch += 1;
       this._cancelGuardUntil = 0;
     }
 
     if ((this.lastState === "finish" || this.lastState === "canceled") && now - this.lastStateAt > idleTimeout) {
       this._setIdleAndBroadcast(true);
-      this.lastSeqStatus = -1;
       this._cancelEpoch += 1;
       this._cancelGuardUntil = 0;
       return;
