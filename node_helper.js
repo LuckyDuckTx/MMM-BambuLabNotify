@@ -216,6 +216,7 @@ module.exports = NodeHelper.create({
     this.lastMsgAt = 0;
 
     this.lastFile = "";
+    this.lastSubName = "";
     this.lastPercent = null;
     this.lastEtaMins = null;
     this.layerNum = null;
@@ -439,7 +440,9 @@ module.exports = NodeHelper.create({
 
       // ----- File / job -----
       const file = pick(print.gcode_file, print.subtask_name, msg.file, msg.job) || this.lastFile || "";
+      const sub_name = print.subtask_name || "";
       if (file) this.lastFile = file;
+      if (sub_name) this.lastSubName = sub_name;
 
       // ----- Normalize state -----
       let mcps = lower(print.mc_print_state);
@@ -571,10 +574,11 @@ module.exports = NodeHelper.create({
       if (stateChanged && state === "canceled") { 
         if (this.config.showOnCancel) {
           const Pname = this.config.printerName || this._text("fallbackPrinterName");
+          const toastFile = this.lastSubName || this.lastFile || "";
           this._alertOnce(
             "cancel",
-            this._text("toast.cancelTitle", { printer: Pname, file: this.lastFile || "" }),
-            this.lastFile ? this._text("toast.cancelMessage", { printer: Pname, file: this.lastFile }) : this._text("toast.cancelFallbackMessage", { printer: Pname }),
+            this._text("toast.cancelTitle", { printer: Pname, file: toastFile }),
+            toastFile ? this._text("toast.cancelMessage", { printer: Pname, file: toastFile }) : this._text("toast.cancelFallbackMessage", { printer: Pname }),
             8000,
             "error"
           );
@@ -626,19 +630,21 @@ module.exports = NodeHelper.create({
       const Pname = this.config.printerName || this._text("fallbackPrinterName");
 
       if (this.config.showOnStart && canStartToast) {
+        const toastFile = sub_name || file;
         this._alertOnce("start",
-          this._text("toast.startTitle", { printer: Pname, file }),
-          file ? this._text("toast.startMessage", { printer: Pname, file }) : this._text("toast.startFallbackMessage", { printer: Pname, file }),
+          this._text("toast.startTitle", { printer: Pname, file: toastFile }),
+          toastFile ? this._text("toast.startMessage", { printer: Pname, file: toastFile }) : this._text("toast.startFallbackMessage", { printer: Pname, file: toastFile }),
           this.config.toastDurationMs, "start");
       }
 
       const reached100 = isNum(percent) && percent >= 100;
       const isFinishState = state === "finish";
       if (this.config.showOnDone && recentlyActive && (isFinishState || (this.lastState === "running" && reached100))) {
+        const toastFile = sub_name || this.lastFile || "";
         this._alertOnce(
           "done",
-          this._text("toast.doneTitle", { printer: Pname, file: this.lastFile || "" }),
-          this._text("toast.doneMessage", { printer: Pname, file: this.lastFile || this._text("toast.doneFallbackFile") }),
+          this._text("toast.doneTitle", { printer: Pname, file: toastFile }),
+          this._text("toast.doneMessage", { printer: Pname, file: toastFile || this._text("toast.doneFallbackFile") }),
           this.config.toastDurationMs,
           "done"
         );
@@ -647,10 +653,11 @@ module.exports = NodeHelper.create({
 
       if (stateChanged && state === "paused") {
         if (this.config.showOnPause) {
+          const toastFile = sub_name || this.lastFile || "";
           this._alertOnce(
             "pause",
-            this._text("toast.pauseTitle", { printer: Pname, file: this.lastFile || "" }),
-            this.lastFile ? this._text("toast.pauseMessage", { printer: Pname, file: this.lastFile }) : this._text("toast.pauseFallbackMessage", { printer: Pname }),
+            this._text("toast.pauseTitle", { printer: Pname, file: toastFile }),
+            toastFile ? this._text("toast.pauseMessage", { printer: Pname, file: toastFile }) : this._text("toast.pauseFallbackMessage", { printer: Pname }),
             this.config.toastDurationMs,
             "pause"
           );
@@ -669,12 +676,13 @@ module.exports = NodeHelper.create({
       const newMeaningfulErr = errText && errText !== this.lastErrorText;
 
       if (!inCancelGuard && this.config.showOnError && recentlyActive) {
+        const toastFile = sub_name || file || "";
         if (becameError && !newMeaningfulErr) {
-          this._alertOnce("error", this._text("toast.errorTitle", { printer: Pname, file: file || "" }),
-            this._text("toast.errorFallbackMessage", { printer: Pname, file: file || Pname }),
+          this._alertOnce("error", this._text("toast.errorTitle", { printer: Pname, file: toastFile }),
+            this._text("toast.errorFallbackMessage", { printer: Pname, file: toastFile || Pname }),
             this.config.toastDurationMs, "error");
         } else if (newMeaningfulErr) {
-          this._alertOnce("error", this._text("toast.errorTitle", { printer: Pname, file: file || "" }),
+          this._alertOnce("error", this._text("toast.errorTitle", { printer: Pname, file: toastFile }),
             errText.slice(0, 200),
             this.config.toastDurationMs, "error");
           this.lastErrorText = errText;
@@ -708,6 +716,8 @@ module.exports = NodeHelper.create({
           temperatures: temperatures || null,
           filaments: amsFilaments || [],
           file: this.lastFile || "",
+          gcode_file: print.gcode_file || null,
+          subtask_name: print.subtask_name || null,
           state: state || this.lastState || "running"
         };
         if (isNum(percent)) {
@@ -819,6 +829,7 @@ module.exports = NodeHelper.create({
     this.lastEtaMins = null;
     this.lastBucket = null;
     this.lastFile = "";
+    this.lastSubName = "";
     this.layerNum = null;
     this.layerTotal = null;
     this.lastLayerStr = "";

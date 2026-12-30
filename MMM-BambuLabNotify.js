@@ -43,6 +43,7 @@ Module.register("MMM-BambuLabNotify", {
     displayProgress: true,
     displayTemperatures: true,
     displayAms: true,
+    displayFilename: true,
     temperatureUnit: "C",
     textSize: "medium",
     progressPrecision: 0,
@@ -78,6 +79,7 @@ Module.register("MMM-BambuLabNotify", {
       temperatures: null,
       filaments: [],
       file: "",
+      gcode_file: "",
       status: "connecting"
     };
     this.sendSocketNotification("BN_CONNECT", this.config);
@@ -108,8 +110,14 @@ Module.register("MMM-BambuLabNotify", {
       if (p.temperatures && this._hasTemperatures(p.temperatures)) this.state.temperatures = p.temperatures;
       if (p.filaments !== undefined) this.state.filaments = Array.isArray(p.filaments) ? p.filaments : [];
 
-      if (typeof p.file === "string") {
-        this.state.file = ["offline", "connecting"].includes(incomingState) ? "" : p.file;
+      if (p.subtask_name !== undefined) {
+        const fileValue = String(p.subtask_name || "(undefined)");
+        this.state.file = ["offline", "connecting"].includes(incomingState) ? "" : fileValue;
+      }
+
+      if (p.gcode_file !== undefined) {
+        const gcodeValue = String(p.gcode_file || "");
+        this.state.gcode_file = ["offline", "connecting"].includes(incomingState) ? "" : gcodeValue;
       }
 
       this.state.status = incomingState;
@@ -153,6 +161,13 @@ Module.register("MMM-BambuLabNotify", {
       file.className = "bambu-file";
       file.innerText = `${this._text("panel.job")} ${this._shorten(this.state.file, 52)}`;
       wrap.appendChild(file);
+    }
+
+    if (this.config.displayFilename && this.state.gcode_file && !["offline","connecting","idle"].includes(status)) {
+      const gcodeFile = document.createElement("div");
+      gcodeFile.className = "bambu-file";
+      gcodeFile.innerText = `File: ${this._shorten(this.state.gcode_file, 52)}`;
+      wrap.appendChild(gcodeFile);
     }
 
     const hideForStatus = ["offline","connecting"].includes(status);
