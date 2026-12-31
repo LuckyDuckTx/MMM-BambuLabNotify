@@ -110,15 +110,9 @@ Module.register("MMM-BambuLabNotify", {
       if (p.temperatures && this._hasTemperatures(p.temperatures)) this.state.temperatures = p.temperatures;
       if (p.filaments !== undefined) this.state.filaments = Array.isArray(p.filaments) ? p.filaments : [];
 
-      if (p.subtask_name !== undefined) {
-        const fileValue = String(p.subtask_name || "(undefined)");
-        this.state.file = ["offline", "connecting"].includes(incomingState) ? "" : fileValue;
-      }
-
-      if (p.gcode_file !== undefined) {
-        const gcodeValue = String(p.gcode_file || "");
-        this.state.gcode_file = ["offline", "connecting"].includes(incomingState) ? "" : gcodeValue;
-      }
+      const clearJob = ["offline", "connecting", "idle"].includes(incomingState);
+      this.state.file = clearJob ? "" : (p.subtask_name || p.gcode_file || "");
+      this.state.gcode_file = clearJob ? "" : (p.gcode_file || "");
 
       this.state.status = incomingState;
       this.updateDom(0);

@@ -9,6 +9,11 @@ const mqtt = require("mqtt");
 
 // ---------- helpers ----------
 const lower = (x) => (x ?? "").toString().toLowerCase();
+function cleanJobName(value) {
+  const name = typeof value === "string" ? value.trim() : "";
+  return /^(undefined|null|\(undefined\))$/i.test(name) ? "" : name;
+}
+
 const pick = (...v) => v.find((x) => x !== undefined && x !== null && x !== "");
 const isNum = (n) => typeof n === "number" && isFinite(n);
 const BN_DEFAULT_TEXT = {
@@ -310,6 +315,8 @@ module.exports = NodeHelper.create({
     this.client.on("connect", (connack) => {
       this.connected = true;
       this.lastState = "connecting";
+      this.lastFile = "";
+      this.lastSubName = "";
       this.lastSeqCmd = -1;
       this._lastPingReqAt = 0;
       this._lastPingRespAt = 0;
@@ -438,12 +445,6 @@ module.exports = NodeHelper.create({
       if (command === "resume") stateFromAck = "running";
       if (command === "stop") stateFromAck = "canceled";
 
-      // ----- File / job -----
-      const file = pick(print.gcode_file, print.subtask_name, msg.file, msg.job) || this.lastFile || "";
-      const sub_name = print.subtask_name || "";
-      if (file) this.lastFile = file;
-      if (sub_name) this.lastSubName = sub_name;
-
       // ----- Normalize state -----
       let mcps = lower(print.mc_print_state);
       let gcs  = lower(print.gcode_state);
@@ -563,6 +564,25 @@ module.exports = NodeHelper.create({
         (state === "running" || this.lastState === "running") &&
         (isNum(percent) || print.layer_num !== undefined || print.mc_print_sub_stage !== undefined);
       const isActiveState = state === "preparing" || state === "running" || state === "paused";
+      // Incremental reports omit job metadata. Keep both fields until a new print.
+      const previousFile = this.lastFile;
+      const previousName = this.lastSubName;
+      const newPrint = isProjectFile ||
+        (isActiveState && ["finish", "error", "canceled"].includes(this.lastState)) ||
+        (state === "preparing" && this.lastState === "running");
+      if (newPrint || state === "idle") {
+        this.lastFile = "";
+        this.lastSubName = "";
+      }
+      if ((state || this.lastState) !== "idle" || isProjectFile) {
+        this.lastSubName = cleanJobName(print.subtask_name) || this.lastSubName;
+        this.lastFile = cleanJobName(print.gcode_file) || this.lastFile ||
+          cleanJobName(msg.file) || cleanJobName(msg.job);
+      }
+      const jobChanged = previousFile !== this.lastFile || previousName !== this.lastSubName;
+      const displayName = this.lastSubName.replace(/_+/g, " ").trim();
+      const toastFile = displayName || this.lastFile;
+
       if (isActiveState || isActivelyPrintingTick) {
         this.lastActiveAt = nowTs;
       }
@@ -574,7 +594,6 @@ module.exports = NodeHelper.create({
       if (stateChanged && state === "canceled") { 
         if (this.config.showOnCancel) {
           const Pname = this.config.printerName || this._text("fallbackPrinterName");
-          const toastFile = this.lastSubName || this.lastFile || "";
           this._alertOnce(
             "cancel",
             this._text("toast.cancelTitle", { printer: Pname, file: toastFile }),
@@ -630,7 +649,6 @@ module.exports = NodeHelper.create({
       const Pname = this.config.printerName || this._text("fallbackPrinterName");
 
       if (this.config.showOnStart && canStartToast) {
-        const toastFile = sub_name || file;
         this._alertOnce("start",
           this._text("toast.startTitle", { printer: Pname, file: toastFile }),
           toastFile ? this._text("toast.startMessage", { printer: Pname, file: toastFile }) : this._text("toast.startFallbackMessage", { printer: Pname, file: toastFile }),
@@ -640,7 +658,6 @@ module.exports = NodeHelper.create({
       const reached100 = isNum(percent) && percent >= 100;
       const isFinishState = state === "finish";
       if (this.config.showOnDone && recentlyActive && (isFinishState || (this.lastState === "running" && reached100))) {
-        const toastFile = sub_name || this.lastFile || "";
         this._alertOnce(
           "done",
           this._text("toast.doneTitle", { printer: Pname, file: toastFile }),
@@ -653,7 +670,6 @@ module.exports = NodeHelper.create({
 
       if (stateChanged && state === "paused") {
         if (this.config.showOnPause) {
-          const toastFile = sub_name || this.lastFile || "";
           this._alertOnce(
             "pause",
             this._text("toast.pauseTitle", { printer: Pname, file: toastFile }),
@@ -676,7 +692,6 @@ module.exports = NodeHelper.create({
       const newMeaningfulErr = errText && errText !== this.lastErrorText;
 
       if (!inCancelGuard && this.config.showOnError && recentlyActive) {
-        const toastFile = sub_name || file || "";
         if (becameError && !newMeaningfulErr) {
           this._alertOnce("error", this._text("toast.errorTitle", { printer: Pname, file: toastFile }),
             this._text("toast.errorFallbackMessage", { printer: Pname, file: toastFile || Pname }),
@@ -709,15 +724,15 @@ module.exports = NodeHelper.create({
       const tempsChanged = stableJson(temperatures) !== stableJson(this.lastTemperatures);
       const filamentsChanged = stableJson(amsFilaments) !== stableJson(this.lastFilaments);
 
-      if (stateChanged || bucketChanged || etaChanged || layerChanged || tempsChanged || filamentsChanged) {
+      if (stateChanged || jobChanged || bucketChanged || etaChanged || layerChanged || tempsChanged || filamentsChanged) {
         const payload = {
           remaining: etaStr || null,
           layers: layerStr,
           temperatures: temperatures || null,
           filaments: amsFilaments || [],
           file: this.lastFile || "",
-          gcode_file: print.gcode_file || null,
-          subtask_name: print.subtask_name || null,
+          gcode_file: this.lastFile,
+          subtask_name: displayName,
           state: state || this.lastState || "running"
         };
         if (isNum(percent)) {
@@ -861,7 +876,7 @@ module.exports = NodeHelper.create({
       print.mc_print_stage !== undefined || print.mc_print_sub_stage !== undefined;
     if (!looksActive) return;
 
-    const hasFile = !!pick(print.gcode_file, print.subtask_name, this.lastFile);
+    const hasFile = !!(this.lastSubName || this.lastFile);
     const hasLayers = pick(print.layer_num, this.layerNum) !== undefined &&
       pick(print.total_layer_num, this.layerTotal) !== undefined;
     const hasTargets = pick(
