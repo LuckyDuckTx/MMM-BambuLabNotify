@@ -123,6 +123,7 @@ See [CHANGELOG.md](./CHANGELOG.md) for the full list of changes in version 1.5.
 | `serial`            | String  |              | Serial Number - Printed on your printer label and in the Bambu Handy app (Settings > Firmware Version). |
 | `hideWhileOff`      | Boolean   | `false`     | Hide status when the printer is offline |
 | `hideWhileIdle`      | Boolean   | `false`    | Hide status when the printer is idle |
+| `displayFilename`   | Boolean | `true`       | Show file name in the status panel (job name is always shown).                                       |
 | `displayTemperatures` | Boolean | `true`      | Show nozzle and bed temperatures in the status panel.                                                  |
 | `displayAms`        | Boolean | `true`       | Show detected AMS filament type and color in the status panel.                                         |
 | `temperatureUnit`   | String  | `C`          | Temperature unit used in the panel. Use `"C"` for Celsius or `"F"` for Fahrenheit.                     |
