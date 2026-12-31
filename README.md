@@ -286,7 +286,7 @@ If AMS information does not appear at all, enable `logRaw: true`, restart MagicM
 
 - Works on local LAN only - MagicMirror and Printer must be on same LAN. 
 - Printer does NOT need to be in `LAN Only Mode`. 
-- Tested with Bambu Lab A1 (Aug 2025 firmware version 01.06.00.00).
+- Tested with Bambu Lab A1 (Aug 2025 firmware version 01.06.00.00) and X1C (firmware 01.12.01.00).
 - All state changes and notifications can be logged. See `logRaw` and `logOnChange` configs. 
 
 

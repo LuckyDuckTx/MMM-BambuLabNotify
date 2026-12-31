@@ -87,12 +87,12 @@ Module.register("MMM-BambuLabNotify", {
     if (n === "BN_ALERT") {
       const p = payload || {};
       const kind = p.kind || "info";
-      const duration = this.config.toastDurationMs || 120000;
+      const duration = p.timer !== undefined ? p.timer : (this.config.toastDurationMs || 120000);
       this._showToast(kind, p.title || "", p.message || "", duration);
       return;
     }
 
-    if (n === "BN_PROGRESS" && this.config.displayProgress) {
+    if (n === "BN_PROGRESS") {
       const p = payload || {};
       const incomingState = typeof p.state === "string" ? p.state : (this.state.status || "connecting");
 
@@ -182,7 +182,7 @@ Module.register("MMM-BambuLabNotify", {
 
         const rightSpan = document.createElement("span");
         rightSpan.setAttribute("style", "text-align:right; padding-left: 10px;");
-        const pctText = pct ? ` ${pct}% ${this._text("panel.complete")}` : "";
+        const pctText = pct !== null ? ` ${pct}% ${this._text("panel.complete")}` : "";
         const etaText = this.state.remaining ? ` • ${this._esc(this.state.remaining)} ${this._text("panel.remaining")}` : "";
         rightSpan.innerText = `${pctText}${etaText}`;
 
@@ -476,16 +476,19 @@ Module.register("MMM-BambuLabNotify", {
       overlay.appendChild(box);
       document.body.appendChild(overlay);
 
-      const close = () => overlay.remove();
-      overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
       const esc = (e) => { if (e.key === "Escape") { close(); window.removeEventListener("keydown", esc); } };
+      const close = () => {
+        overlay.remove();
+        window.removeEventListener("keydown", esc);
+      };
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
       window.addEventListener("keydown", esc);
 
       setTimeout(() => {
         if (overlay.isConnected) {
           overlay.style.transition = "opacity 240ms ease";
           overlay.style.opacity = "0";
-          setTimeout(() => overlay.remove(), 260);
+          setTimeout(close, 260);
         }
       }, Math.max(2000, timer));
 
