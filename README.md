@@ -121,8 +121,8 @@ See [CHANGELOG.md](./CHANGELOG.md) for the full list of changes in version 1.5.
 | `host`              | String  | `127.0.0.1`  | IP Address - Found in your Bambu printer’s settings (Settings > Lan Only section).                    |
 | `password`          | String  |              | Access Code - Found in your Bambu printer’s settings (Settings > Lan Only section).                   |
 | `serial`            | String  |              | Serial Number - Printed on your printer label and in the Bambu Handy app (Settings > Firmware Version). |
-| `hideWhileOff`      | Boolean   | `false`     | Hide status when the printer is offline |
-| `hideWhileIdle`      | Boolean   | `false`    | Hide status when the printer is idle |
+| `hideWhileOff`      | Boolean   | `false`     | Hide the entire module while the printer is offline or connecting. |
+| `hideWhileIdle`     | Boolean   | `false`     | Hide the entire module while the printer is idle. |
 | `displayFilename`   | Boolean | `true`       | Show file name in the status panel (job name is always shown).                                       |
 | `displayTemperatures` | Boolean | `true`      | Show nozzle and bed temperatures in the status panel.                                                  |
 | `displayAms`        | Boolean | `true`       | Show detected AMS filament type and color in the status panel.                                         |
@@ -149,6 +149,9 @@ See [CHANGELOG.md](./CHANGELOG.md) for the full list of changes in version 1.5.
 | `idleTimeoutMs`     | Number  | `120000`     | Auto-reset to idle if no messages received for this duration (ms).                                    |
 | `doneQuietWindowMs` | Number  | `120000`     | Suppresses ghost finish/error events if printer hasn’t been recently active (helps after reconnects). |
 | `assumeIdleAfterMs` | Number  | `8000`       | Fallback: if nothing arrives after connect, assume Idle to clear “Connecting…” state.                 |
+
+Connection and printer status changes are logged in the browser console. MagicMirror's log level must include `INFO` to display them. `logOnChange` controls additional node-helper logging.
+“Connected” means the MQTT connection is established; the panel can still show “Connecting…” until a printer status arrives or `assumeIdleAfterMs` expires.
 
 ---
 

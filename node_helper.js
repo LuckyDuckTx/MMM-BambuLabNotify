@@ -309,12 +309,15 @@ module.exports = NodeHelper.create({
     const topicReport = `device/${this.config.serial}/report`;
     this.client.on("connect", (connack) => {
       this.connected = true;
+      if (this._postConnectTimer) clearTimeout(this._postConnectTimer);
+      this._postConnectTimer = null;
       this.lastState = "connecting";
       this.lastSeqCmd = -1;
       this._lastPingReqAt = 0;
       this._lastPingRespAt = 0;
       this._lastReconnectAt = Date.now();
       console.log("[MMM-BambuLabNotify] Connected...");
+      this.sendSocketNotification("BN_CONNECTION", "connected");
 
       setTimeout(() => {
         this.client.subscribe([topicReport], { qos: 1 }, (err) => {
@@ -324,11 +327,13 @@ module.exports = NodeHelper.create({
           }
           console.log(`[MMM-BambuLabNotify] Subscribed to ${topicReport}`);
           this._lastSubscribeAt = Date.now();
+          if (this.lastState !== "connecting") return;
           this.sendSocketNotification("BN_PROGRESS", { state: "connecting", percent: null, file: "" });
 
           // Assume Idle if nothing meaningful arrives shortly (idle printers are quiet)
           if (this._postConnectTimer) clearTimeout(this._postConnectTimer);
           this._postConnectTimer = setTimeout(() => {
+            this._postConnectTimer = null;
             if (this.connected && this.lastState === "connecting") {
               if (this.config.logOnChange) console.log("[MMM-BambuLabNotify] Assume-Idle fallback fired.");
               this._setIdleAndBroadcast(false);
@@ -341,6 +346,7 @@ module.exports = NodeHelper.create({
     this.client.on("reconnect", () => {
       if (this.config.logRaw) console.log("[MMM-BambuLabNotify] Reconnecting...");
       this.connected = false;
+      this.sendSocketNotification("BN_CONNECTION", "connecting");
     });
 
     this.client.on("close", () => {
@@ -382,8 +388,6 @@ module.exports = NodeHelper.create({
 
     // ---- message handler
     this.client.on("message", (topic, buf, packet) => {
-      if (this._postConnectTimer) { clearTimeout(this._postConnectTimer); this._postConnectTimer = null; }
-
       // Drop retained history (prevents ghost “finished/error” on reconnect)
       if (packet && packet.retain) return;
 
@@ -612,6 +616,11 @@ module.exports = NodeHelper.create({
 
       if ((state === "finish" || state === "error") && !recentlyActive) {
         return;
+      }
+
+      if (stateChanged && state !== "connecting" && this._postConnectTimer) {
+        clearTimeout(this._postConnectTimer);
+        this._postConnectTimer = null;
       }
 
       // Toast gating (start/resume)
