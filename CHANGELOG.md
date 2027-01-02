@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Log connection and printer status changes in the browser console.
+
+### Fixed
+- Hide the entire module, including its layout space and header, when `hideWhileOff` or `hideWhileIdle` applies.
+- Pass the required visibility callbacks so MagicMirror applies the printer-status hide lock.
+- Keep the idle fallback active until a meaningful printer status arrives, preventing unrelated MQTT messages from leaving the panel stuck on Connecting.
+
 ## 1.5.2 - 2026-06-26
 
 ### Fixed
