@@ -5,6 +5,7 @@
 ### Added
 - Added `displayFilename` to optionally show the G-code file name alongside the job name.
 - Added browser-console logging for connection and printer status changes.
+- Log connection and printer status changes in the browser console.
 
 ### Fixed
 - Prevented undefined or placeholder job names from appearing for A1 printers.
@@ -14,9 +15,13 @@
 - Hid the entire module, including its layout space and header, when `hideWhileOff` or `hideWhileIdle` applies.
 - Prevented unrelated MQTT messages from leaving the idle fallback stuck on “Connecting…”.
 - Added fallback handling for incomplete printer status information.
+- Hide the entire module, including its layout space and header, when `hideWhileOff` or `hideWhileIdle` applies.
+- Pass the required visibility callbacks so MagicMirror applies the printer-status hide lock.
+- Keep the idle fallback active until a meaningful printer status arrives, preventing unrelated MQTT messages from leaving the panel stuck on Connecting.
 
 ### Changed
 - Updated X1C printer compatibility documentation.
+
 
 ## 1.5.2 - 2026-06-26
 

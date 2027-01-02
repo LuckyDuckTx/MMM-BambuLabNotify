@@ -82,10 +82,27 @@ Module.register("MMM-BambuLabNotify", {
       gcode_file: "",
       status: "connecting"
     };
+    this.domReady = false;
+    this.hiddenForPrinterStatus = false;
+    this.connectionStatus = null;
+    this._logConnectionStatus("connecting");
     this.sendSocketNotification("BN_CONNECT", this.config);
   },
 
+  notificationReceived(notification) {
+    if (notification === "DOM_OBJECTS_CREATED") {
+      this.domReady = true;
+      this._updateVisibility();
+      this.updateDom(0);
+    }
+  },
+
   socketNotificationReceived(n, payload) {
+    if (n === "BN_CONNECTION") {
+      this._logConnectionStatus(payload);
+      return;
+    }
+
     if (n === "BN_ALERT") {
       const p = payload || {};
       const kind = p.kind || "info";
@@ -97,6 +114,13 @@ Module.register("MMM-BambuLabNotify", {
     if (n === "BN_PROGRESS") {
       const p = payload || {};
       const incomingState = typeof p.state === "string" ? p.state : (this.state.status || "connecting");
+      const status = incomingState.toLowerCase();
+
+      if (status === "offline") {
+        this._logConnectionStatus("offline");
+      } else if (status !== "connecting" && status !== this.state.status.toLowerCase()) {
+        Log.info(`[MMM-BambuLabNotify] ${this.config.printerName || this._text("fallbackPrinterName")}: ${this._statusNice(status)}`);
+      }
 
       if (typeof p.percent === "number") {
         this.state.percent = p.percent;
@@ -115,8 +139,33 @@ Module.register("MMM-BambuLabNotify", {
       this.state.gcode_file = clearJob ? "" : (p.gcode_file || "");
 
       this.state.status = incomingState;
-      this.updateDom(0);
+      if (this.domReady) {
+        this._updateVisibility();
+        this.updateDom(0);
+      }
       return;
+    }
+  },
+
+  _logConnectionStatus(status) {
+    if (status !== this.connectionStatus) {
+      this.connectionStatus = status;
+      Log.info(`[MMM-BambuLabNotify] ${this.config.printerName || this._text("fallbackPrinterName")}: ${status}`);
+    }
+  },
+
+  _updateVisibility() {
+    const status = (this.state.status || "connecting").toLowerCase();
+    const shouldHide = (this.config.hideWhileOff && ["offline", "connecting"].includes(status)) ||
+      (this.config.hideWhileIdle && status === "idle");
+    const options = { lockString: "MMM-BambuLabNotify-printer-status" };
+
+    if (shouldHide && !this.hiddenForPrinterStatus) {
+      this.hide(0, () => {}, options);
+      this.hiddenForPrinterStatus = true;
+    } else if (!shouldHide && this.hiddenForPrinterStatus) {
+      this.show(0, () => {}, options);
+      this.hiddenForPrinterStatus = false;
     }
   },
 
@@ -125,11 +174,6 @@ Module.register("MMM-BambuLabNotify", {
     wrap.className = `bambu-wrap small light bambu-text-${this._textSize()}`;
 
     const status = (this.state.status || "connecting").toLowerCase();
-
-    if ((this.config.hideWhileOff && ["offline","connecting"].includes(status)) || (this.config.hideWhileIdle && status === "idle")) {
-      wrap.style.display = "none";
-      return wrap;
-    }
 
     if (!this.config.displayProgress) {
       wrap.innerText = this.config.printerName || this._text("fallbackPrinterName");
