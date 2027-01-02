@@ -1,7 +1,7 @@
 # MMM-BambuLabNotify
 
 [![MagicMirror² Module](https://img.shields.io/badge/MagicMirror²-Module-blue)](https://magicmirror.builders/)
-[![Version](https://img.shields.io/badge/version-1.5.2-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-1.5.3-brightgreen.svg)]()
 [![License](https://img.shields.io/badge/license-MIT-lightgrey.svg)]()
 
 A [MagicMirror²](https://magicmirror.builders/) module that provides **real-time notifications and status updates** from your **Bambu Lab printer**.  
